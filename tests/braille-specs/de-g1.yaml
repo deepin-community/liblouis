@@ -12,7 +12,7 @@
 
 display: unicode-without-blank.dis
 table:
-  locale: de
+  language: de
   grade: 1
   type: literary
   dots: 6
@@ -122,7 +122,7 @@ tests:
   - ["\u00a4", " "]
   - ["¥", "⠈⠽"]
   - ["¦", "⠐⠤"]
-  - ["§", "⠈⠬"]
+  - ["§", "⠬"]
   - ["\u00a8", " "]
   - ["©", "⠶⠘⠉⠶"]
   - ["ª", "⠁"]
@@ -474,7 +474,7 @@ tests:
 
 display: de-eurobrl6.dis
 table:
-  locale: de
+  language: de
   grade: 1
   type: literary
   dots: 6
@@ -499,7 +499,6 @@ tests:
   - -                     "Test."
     - "_te}."
     - typeform: { italic: "++++ " }
-      xfail: got "test." (the word has no emphasis mark and it is not contracted)
 
   # Two words
 
@@ -508,11 +507,11 @@ tests:
   - -                     "Test Test."
     - "__te} te}.'."
     - typeform: { italic: "++++++++++" }
+      xfail: got "__te} te}'.." (end indicator before ".")
   # When the full stop is not emphasized, the result is:
   - -                     "Test Test."
     - "__te} te}'.."
     - typeform: { italic: "+++++++++ " }
-      xfail: got "_te} test." (the second word is not marked and not contracted)
 
   # Three words
 
@@ -521,14 +520,14 @@ tests:
   - -                     "Test Test Test."
     - "__te} te} te}.'."
     - typeform: { italic: "+++++++++++++++" }
+      xfail: got "__te} te} te}'.." (end indicator before ".")
   # When the full stop is not emphasized, the result is:
   - -                     "Test Test Test."
     - "__te} te} te}'.."
     - typeform: { italic: "++++++++++++++ " }
-      xfail: got "__te} te}'. test." (the last word is not marked and not contracted)
 
-  # Quotation marks included in emphasis or not
-  # -------------------------------------------
+  # Quotation marks / brackets included in emphasis or not
+  # ------------------------------------------------------
 
   # One word
 
@@ -537,23 +536,37 @@ tests:
   - -                     "«Test»"
     - "_(te})"
     - typeform: { italic: "++++++" }
+      xfail: got "(_te})" (word indicator after "«")
+  - -                     "(Test)"
+    - "_=te}="
+    - typeform: { italic: "++++++" }
+      xfail: got "=_te}=" (word indicator after "(")
   # When the quotation marks are not emphasized, the word indicator
   # comes after the quotation mark (but there is no closing
   # indicator).
   - -                     "«Test»"
     - "(_te})"
     - typeform: { italic: " ++++ " }
-      xfail: got "(test)" (the word has no emphasis marks and is not contracted)
+  - -                     "(Test)"
+    - "=_te}="
+    - typeform: { italic: " ++++ " }
   # When only the opening quotation mark is emphasized, the word
   # indicator is used (and no closing indicator).
   - -                     "«Test»"
     - "_(te})"
     - typeform: { italic: "+++++ " }
-      xfail: got "(test)" (the word has no emphasis marks and is not contracted)
+      xfail: got "(_te})" (word indicator after "«")
+  - -                     "(Test)"
+    - "_=te}="
+    - typeform: { italic: "+++++ " }
+      xfail: got "=_te}=" (word indicator after "(")
   # When only the closing quotation mark is emphasized, the word
   # indicator is used after the quotation mark.
   - -                     "«Test»"
     - "(_te})"
+    - typeform: { italic: " +++++" }
+  - -                     "(Test)"
+    - "=_te}="
     - typeform: { italic: " +++++" }
 
   # Two words
@@ -563,27 +576,42 @@ tests:
   - -                     "«Test Test»"
     - "__(te} te})'."
     - typeform: { italic: "+++++++++++" }
+      xfail: got "(__te} te}'.)" (start indicator after "«" and end indicator before "»")
+  - -                     "(Test Test)"
+    - "__=te} te}='."
+    - typeform: { italic: "+++++++++++" }
+      xfail: got "=__te} te}='." (start indicator after "(")
   # When the quotation marks are not emphasized, the opening indicator
   # comes after the quotation mark and the closing indicator comes
   # before the quotation mark.
   - -                     "«Test Test»"
     - "(__te} te}'.)"
     - typeform: { italic: " +++++++++ " }
-      xfail: got "(_te} _te})" (the words are marked individually)
+  - -                     "(Test Test)"
+    - "=__te} te}'.="
+    - typeform: { italic: " +++++++++ " }
+      xfail: got "=__te} te}='." (end indicator after ")")
   # When only the opening quotation mark is emphasized, the opening
   # indicator comes before the quotation mark and the closing
   # indicator comes before the quotation mark.
   - -                     "«Test Test»"
     - "__(te} te}'.)"
     - typeform: { italic: "++++++++++ " }
-      xfail: got "_(te} test)" (only the first word is marked and the second word is not contracted)
+      xfail: got "(__te} te}'.)" (start indicator after "«")
+  - -                     "(Test Test)"
+    - "__=te} te}'.="
+    - typeform: { italic: "++++++++++ " }
+      xfail: got "=__te} te}='." (start indicator after "(" and end indicator after ")")
   # When only the closing quotation mark is emphasized, the opening
   # indicator comes after the quotation mark and the closing indicator
   # comes after the quotation mark.
   - -                     "«Test Test»"
     - "(__te} te})'."
     - typeform: { italic: " ++++++++++" }
-      xfail: got "(_te} _te})" (the words are marked individually)
+      xfail: got "(__te} te}'.)" (end indicator after "»")
+  - -                     "(Test Test)"
+    - "=__te} te}='."
+    - typeform: { italic: " ++++++++++" }
 
   # Three words
 
@@ -592,13 +620,21 @@ tests:
   - -                     "«Test Test Test»"
     - "__(te} te} te})'."
     - typeform: { italic: "++++++++++++++++" }
+      xfail: got "(__te} te} te}'.)" (start indicator after "«" and end indicator before "»")
+  - -                     "(Test Test Test)"
+    - "__=te} te} te}='."
+    - typeform: { italic: "++++++++++++++++" }
+      xfail: got "=__te} te} te}='." (start indicator after "(")
   # When the quotation marks are not emphasized, the opening indicator
   # comes after the quotation mark and the closing indicator comes
   # before the quotation mark.
   - -                     "«Test Test Test»"
     - "(__te} te} te}'.)"
     - typeform: { italic: " ++++++++++++++ " }
-      xfail: got "(_te} __te} te})'." (the first word is marked individually)
+  - -                     "(Test Test Test)"
+    - "=__te} te} te}'.="
+    - typeform: { italic: " ++++++++++++++ " }
+      xfail: got "=__te} te} te}='." (end indicator after ")")
 
 # Quotation marks
 
@@ -750,3 +786,31 @@ tests:
     - te}...
   - - Test ...
     - te} ...
+
+# Downgrade indicators: when a word or passage is translated with grade 1 within a grade 2 context, downgrade
+# indicators must be added before the word / before and after the passage. Liblouis is instructed to do this
+# by setting the "downgrade" typeform.
+  - -               word
+    - "'.word"
+    - typeform:
+        downgrade: "++++"
+  - -               two words
+    - "-.two words'."
+    - typeform:
+        downgrade: "+++++++++"
+
+# 2.13 Satzzeichen in Wörtern (see page 86 of "Das System der deutschen Brailleschrift")
+  - - "Hundert(e)"
+    - "hundert'=e="
+  - - "Hundert[e]"
+    - "hundert''=e'="
+  - - "Student(inn)en"
+    - "}udent'=inn'=en"
+  - - "Student[inn]en"
+    - "}udent''=inn''=en"
+  - - "Haus\"rats\"versicherung"
+    - "h1s'(rats')versi4erung"
+    - xfail: not implemented
+  - - "Haus'rats'versicherung"
+    - "h1s''(rats'')versi4erung"
+    - xfail: not implemented

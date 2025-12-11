@@ -49,14 +49,14 @@
 --- a/tests/check_all_tables.pl
 +++ b/tests/check_all_tables.pl
 @@ -37,7 +37,7 @@ foreach my $table (@tables) {
-     } else {
- 	die "cannot fork: $!" unless defined($pid);
- 	alarm $timeout;
--	exec ("../tools/lou_checktable $table --quiet");
-+	exec ("lou_checktable $table --quiet");
+ 	    print "table $table only works with ucs4. Ignoring for now...\n";
+ 	    exit 0;
+ 	} else {
+-	    exec ("../tools/lou_checktable $table --quiet");
++	    exec ("lou_checktable $table --quiet");
+ 	}
  	die "Exec of lou_checktable failed: $!";
      }
- }
 --- a/tests/check_endless_loop.pl
 +++ b/tests/check_endless_loop.pl
 @@ -27,6 +27,6 @@ my $table="loop.ctb";

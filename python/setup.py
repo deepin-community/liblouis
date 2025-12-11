@@ -37,5 +37,5 @@ setup(name="louis",
       download_url = "https://github.com/liblouis/liblouis",
       license="LGPLv2.1+",
       classifiers=classifiers,
-      version='3.19.0',
+      version='3.33.0',
       packages=["louis"])

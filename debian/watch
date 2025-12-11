@@ -1,2 +1,2 @@
 version=4
-https://github.com/liblouis/liblouis/releases (?:.*?/)?v.*/liblouis-(\d[\d.]*)@ARCHIVE_EXT@
+opts=searchmode=plain https://api.github.com/repos/liblouis/liblouis/releases https://github.com/liblouis/liblouis/releases/download/v\d[\.\d]*/liblouis-(\d[\d.]*)@ARCHIVE_EXT@

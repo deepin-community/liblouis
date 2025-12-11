@@ -7,7 +7,7 @@
 # containing lists of contractions of our ten local languages. The
 # code is so simple that it actually does not really require any rules
 # in addition to UEB rules:
-# <https://www.liblouis.org/braille-specs/english/ueb/>.
+# <https://liblouis.io/braille-specs/english/ueb/>.
 #
 # Copyright © 2021 by South African Braille Authority <http://www.sabrailleauthority.org.za>
 #
@@ -18,15 +18,15 @@
 
 display: unicode.dis
 table:
-  locale: st
+  language: st
   grade: 2
   __assert-match: sot-za-g2.ctb
 table:
-  locale: tn
+  language: tn
   grade: 2
   __assert-match: tsn-za-g2.ctb
 table:
-  locale: nso
+  language: nso
   grade: 2
   __assert-match: nso-za-g2.ctb
 flags: {testmode: bothDirections}
@@ -60,7 +60,7 @@ tests:
   - [bathobašweu, ⠐⠃⠣⠈⠎⠺⠑⠥]
   - [bathong, ⠐⠃⠾]
   - [batswadi, ⠣⠞⠎⠢⠫]
-  - [be, ⠆, xfail: true]
+  - [be, ⠆, xfail: {backward: true}]
   - [bea, ⠆⠁]
   - [bedi, ⠆⠫]
   - [bego, ⠆⠳]
@@ -159,7 +159,7 @@ tests:
   - [fetša, ⠋⠑⠐⠞]
   - [fetše, ⠋⠑⠘⠞]
   - [fišega, ⠋⠊⠈⠱⠌]
-  - [fo, ⠖, xfail: true]
+  - [fo, ⠖, xfail: {backward: true}]
   - [fodile, ⠖⠫⠩]
   - [foka, ⠖⠯]
   - [fokotšwa, ⠖⠅⠕⠸⠎]
@@ -178,7 +178,7 @@ tests:
   - [gapa, ⠌⠏⠁]
   - [gape, ⠐⠛]
   - [gatee, ⠌⠞⠑⠑]
-  - [ge, ⠶, xfail: true]
+  - [ge, ⠶, xfail: {backward: true}]
   - [gešo, ⠛⠑⠈⠎⠕]
   - [go, ⠳]
   - [gobane, ⠳⠣⠝⠑]
@@ -632,13 +632,13 @@ tests:
   - [tšweletša, ⠘⠎⠩⠐⠞]
   - [tšweletše, ⠘⠎⠩⠘⠞]
   - [tšwetša, ⠘⠎⠐⠞]
-  - [wa, ⠢, xfail: true]
+  - [wa, ⠢, xfail: {backward: true}]
   - [wagešo, ⠢⠶⠈⠎⠕]
   - [wela, ⠺⠑⠬]
   - [wena, ⠺]
   - [wo, ⠺⠕]
-  - [ya, ⠔, xfail: true]
-  - [ye, ⠲, xfail: true]
+  - [ya, ⠔, xfail: {backward: true}]
+  - [ye, ⠲, xfail: {backward: true}]
   - [yela, ⠲⠬]
   - [yena, ⠽]
   - [yeo, ⠲⠕]

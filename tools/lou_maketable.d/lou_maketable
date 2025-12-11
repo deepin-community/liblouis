@@ -71,7 +71,7 @@ function print_help {
     echo "  EDITOR              program that is used to open the working file" >&2
     echo "" >&2
     echo "Report bugs to liblouis-liblouisxml@freelists.org." >&2
-    echo "Liblouis home page: <http://www.liblouis.org>" >&2
+    echo "Liblouis home page: <http://www.liblouis.io>" >&2
 }
 
 HELP=false
@@ -130,7 +130,7 @@ if $HELP; then
 fi
 
 if $VERSION; then
-    echo "lou_maketable (Liblouis) 3.19.0" >&2
+    echo "lou_maketable (Liblouis) 3.33.0" >&2
     echo "Copyright (C) 2017 Bert Frees." >&2
     echo "License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>." >&2
     echo "This is free software: you are free to change and redistribute it." >&2
