@@ -23,7 +23,11 @@ EXTRA_DIST =					\
 	issue-332_hyph.dic			\
 	issue-479.yaml				\
 	issue-615.yaml				\
+	issue-963.yaml				\
 	letterDefTest_harness.yaml		\
+	macro.yaml				\
+	macro.utb				\
+	match-vs-always.yaml			\
 	multipass-backward.yaml			\
 	multipass-forward.yaml			\
 	multipass.yaml				\
@@ -32,8 +36,10 @@ EXTRA_DIST =					\
 	multipass-vs-match_common.uti		\
 	new_emph.yaml				\
 	noletsignafter.yaml			\
+	nonumsign.yaml				\
 	numericmode.yaml			\
 	pass0_typebuf.yaml			\
+	precedence.yaml				\
 	present_progressive.yaml		\
 	repword.yaml				\
 	squash_space.yaml			\

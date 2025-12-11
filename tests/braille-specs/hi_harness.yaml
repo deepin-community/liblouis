@@ -1,6 +1,6 @@
 display: unicode.dis
 table:
-  locale: hi
+  language: hi
   type: literary
   grade: 1
   __assert-match: hi.tbl # hi-in-g1.utb
@@ -9,4 +9,4 @@ tests:
   - # https://github.com/liblouis/liblouis/issues/571
     - नोन
     - ⠝⠕⠝
-    - xfail: true
+    - xfail: {backward: true}

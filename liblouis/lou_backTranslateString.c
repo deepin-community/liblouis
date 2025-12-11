@@ -27,6 +27,8 @@
  * @brief Translate from braille
  */
 
+#include <config.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +42,14 @@ typedef struct {
 	widechar *(*alloc)(int index, int length);
 	void (*free)(widechar *);
 } StringBufferPool;
+
+typedef struct {
+	int nextUpper;
+	int allUpper;
+	int allUpperPhrase;
+	int itsANumber;
+	int itsALetter;
+} TranslationContext;
 
 static widechar *
 allocStringBuffer(int index, int length) {
@@ -172,7 +182,6 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 	int maxAppliedRules;
 	int appliedRulesCount;
 	int k;
-	int goodTrans = 1;
 	int idx;
 	if (tableList == NULL || inbuf == NULL || inlen == NULL || outbuf == NULL ||
 			outlen == NULL)
@@ -243,21 +252,26 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 		int realInlen;
 		switch (currentPass) {
 		case 1:
-			goodTrans = backTranslateString(table, mode, currentPass, &input, &output,
-					spacebuf, passPosMapping, &realInlen, &cursorPosition, &cursorStatus,
-					appliedRules, &appliedRulesCount, maxAppliedRules);
+			if (!backTranslateString(table, mode, currentPass, &input, &output, spacebuf,
+						passPosMapping, &realInlen, &cursorPosition, &cursorStatus,
+						appliedRules, &appliedRulesCount, maxAppliedRules))
+				return 0;
 			break;
 		case 0:
-			goodTrans = makeCorrections(table, mode, currentPass, &input, &output,
-					passPosMapping, &realInlen, &cursorPosition, &cursorStatus,
-					appliedRules, &appliedRulesCount, maxAppliedRules);
+			if (!makeCorrections(table, mode, currentPass, &input, &output,
+						passPosMapping, &realInlen, &cursorPosition, &cursorStatus,
+						appliedRules, &appliedRulesCount, maxAppliedRules))
+				return 0;
 			break;
 		default:
-			goodTrans = translatePass(table, mode, currentPass, &input, &output,
-					passPosMapping, &realInlen, &cursorPosition, &cursorStatus,
-					appliedRules, &appliedRulesCount, maxAppliedRules);
+			if (!translatePass(table, mode, currentPass, &input, &output, passPosMapping,
+						&realInlen, &cursorPosition, &cursorStatus, appliedRules,
+						&appliedRulesCount, maxAppliedRules))
+				return 0;
 			break;
 		}
+
+		currentPass--;
 		passPosMapping[realInlen] = output.length;
 		if (passPosMapping == posMapping) {
 			passPosMapping = posMapping2;
@@ -291,8 +305,7 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 				}
 			}
 		}
-		currentPass--;
-		if (currentPass >= lastPass && goodTrans) {
+		if (currentPass >= lastPass) {
 			releaseStringBuffer(input.bufferIndex);
 			input = (InString){ .chars = output.chars,
 				.length = output.length,
@@ -306,33 +319,31 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 		}
 		break;
 	}
-	if (goodTrans) {
-		for (k = 0; k < output.length; k++) outbuf[k] = output.chars[k];
-		*outlen = output.length;
-		if (inputPos != NULL) {
-			int inpos = -1;
-			int outpos = -1;
-			for (k = 0; k < *inlen; k++)
-				if (posMapping[k] > outpos) {
-					while (outpos < posMapping[k]) {
-						if (outpos >= 0 && outpos < *outlen)
-							inputPos[outpos] = inpos < 0 ? 0 : inpos;
-						outpos++;
-					}
-					inpos = k;
+	for (k = 0; k < output.length; k++) outbuf[k] = output.chars[k];
+	*outlen = output.length;
+	if (inputPos != NULL) {
+		int inpos = -1;
+		int outpos = -1;
+		for (k = 0; k < *inlen; k++)
+			if (posMapping[k] > outpos) {
+				while (outpos < posMapping[k]) {
+					if (outpos >= 0 && outpos < *outlen)
+						inputPos[outpos] = inpos < 0 ? 0 : inpos;
+					outpos++;
 				}
-			if (outpos < 0) outpos = 0;
-			while (outpos < *outlen) inputPos[outpos++] = inpos;
-		}
-		if (outputPos != NULL) {
-			for (k = 0; k < *inlen; k++)
-				if (posMapping[k] < 0)
-					outputPos[k] = 0;
-				else if (posMapping[k] > *outlen - 1)
-					outputPos[k] = *outlen - 1;
-				else
-					outputPos[k] = posMapping[k];
-		}
+				inpos = k;
+			}
+		if (outpos < 0) outpos = 0;
+		while (outpos < *outlen) inputPos[outpos++] = inpos;
+	}
+	if (outputPos != NULL) {
+		for (k = 0; k < *inlen; k++)
+			if (posMapping[k] < 0)
+				outputPos[k] = 0;
+			else if (posMapping[k] > *outlen - 1)
+				outputPos[k] = *outlen - 1;
+			else
+				outputPos[k] = posMapping[k];
 	}
 	if (cursorPos != NULL && *cursorPos != -1) {
 		if (outputPos != NULL)
@@ -341,37 +352,38 @@ _lou_backTranslate(const char *tableList, const char *displayTableList,
 			*cursorPos = cursorPosition;
 	}
 	if (rulesLen != NULL) *rulesLen = appliedRulesCount;
-	return goodTrans;
+	return 1;
 }
 
 static TranslationTableCharacter *
 getChar(widechar c, const TranslationTableHeader *table) {
-	static TranslationTableCharacter notFound = { 0, 0, 0, CTC_Space, 32, 32, 32 };
+	static TranslationTableCharacter notFound = { NULL, -1, 0, 0, 0, CTC_Space, 0, 0, 32,
+		0, 0 };
 	unsigned long int makeHash = _lou_charHash(c);
 	TranslationTableOffset bucket = table->characters[makeHash];
 	while (bucket) {
 		TranslationTableCharacter *character =
 				(TranslationTableCharacter *)&table->ruleArea[bucket];
-		if (character->realchar == c) return character;
+		if (character->value == c) return character;
 		bucket = character->next;
 	}
-	notFound.realchar = notFound.uppercase = notFound.lowercase = c;
+	notFound.value = c;
 	return &notFound;
 }
 
 static TranslationTableCharacter *
 getDots(widechar c, const TranslationTableHeader *table) {
-	static TranslationTableCharacter notFound = { 0, 0, 0, CTC_Space, LOU_DOTS, LOU_DOTS,
-		LOU_DOTS };
+	static TranslationTableCharacter notFound = { NULL, -1, 0, 0, 0, CTC_Space, 0, 0,
+		LOU_DOTS, 0, 0 };
 	unsigned long int makeHash = _lou_charHash(c);
 	TranslationTableOffset bucket = table->dots[makeHash];
 	while (bucket) {
 		TranslationTableCharacter *character =
 				(TranslationTableCharacter *)&table->ruleArea[bucket];
-		if (character->realchar == c) return character;
+		if (character->value == c) return character;
 		bucket = character->next;
 	}
-	notFound.realchar = notFound.uppercase = notFound.lowercase = c;
+	notFound.value = c;
 	return &notFound;
 }
 
@@ -476,9 +488,9 @@ handleMultind(const TranslationTableHeader *table, int *currentDotslen,
 	int found = 0;
 	if (!*doingMultind) return 0;
 	switch (multindRule->charsdots[multindRule->charslen - *doingMultind]) {
-	case CTO_CapsLetterRule:  // FIXME: make sure this works
-		found = findBrailleIndicatorRule(table->emphRules[capsRule][letterOffset], table,
-				currentDotslen, currentOpcode, currentRule);
+	case CTO_CapsLetter:  // FIXME: make sure this works
+		found = findBrailleIndicatorRule(table->emphRules[MAX_EMPH_CLASSES][letterOffset],
+				table, currentDotslen, currentOpcode, currentRule);
 		break;
 	// NOTE:  following fixme is based on the names at the time of
 	//        commit f22f91eb510cb4eef33dfb4950a297235dd2f9f1.
@@ -488,13 +500,15 @@ handleMultind(const TranslationTableHeader *table, int *currentDotslen,
 	//        table->beginCapitalSign and table->endCapitalSign.
 	//        These are actually compiled with firstlettercaps/lastlettercaps.
 	//        Which to use here?
-	case CTO_BegCapsWordRule:
-		found = findBrailleIndicatorRule(table->emphRules[capsRule][begWordOffset], table,
-				currentDotslen, currentOpcode, currentRule);
+	case CTO_BegCapsWord:
+		found = findBrailleIndicatorRule(
+				table->emphRules[MAX_EMPH_CLASSES][begWordOffset], table, currentDotslen,
+				currentOpcode, currentRule);
 		break;
-	case CTO_EndCapsWordRule:
-		found = findBrailleIndicatorRule(table->emphRules[capsRule][endWordOffset], table,
-				currentDotslen, currentOpcode, currentRule);
+	case CTO_EndCapsWord:
+		found = findBrailleIndicatorRule(
+				table->emphRules[MAX_EMPH_CLASSES][endWordOffset], table, currentDotslen,
+				currentOpcode, currentRule);
 		break;
 	case CTO_LetterSign:
 		found = findBrailleIndicatorRule(
@@ -508,44 +522,9 @@ handleMultind(const TranslationTableHeader *table, int *currentDotslen,
 		found = findBrailleIndicatorRule(
 				table->numberSign, table, currentDotslen, currentOpcode, currentRule);
 		break;
-	case CTO_EndEmph1PhraseBeforeRule:
+	case CTO_NoNumberSign:
 		found = findBrailleIndicatorRule(
-				table->emphRules[emph1Rule][endPhraseBeforeOffset], table, currentDotslen,
-				currentOpcode, currentRule);
-		break;
-	case CTO_BegEmph1Rule:
-		found = findBrailleIndicatorRule(table->emphRules[emph1Rule][begOffset], table,
-				currentDotslen, currentOpcode, currentRule);
-		break;
-	case CTO_EndEmph1Rule:
-		found = findBrailleIndicatorRule(table->emphRules[emph1Rule][endOffset], table,
-				currentDotslen, currentOpcode, currentRule);
-		break;
-	case CTO_EndEmph2PhraseBeforeRule:
-		found = findBrailleIndicatorRule(
-				table->emphRules[emph2Rule][endPhraseBeforeOffset], table, currentDotslen,
-				currentOpcode, currentRule);
-		break;
-	case CTO_BegEmph2Rule:
-		found = findBrailleIndicatorRule(table->emphRules[emph2Rule][begOffset], table,
-				currentDotslen, currentOpcode, currentRule);
-		break;
-	case CTO_EndEmph2Rule:
-		found = findBrailleIndicatorRule(table->emphRules[emph2Rule][endOffset], table,
-				currentDotslen, currentOpcode, currentRule);
-		break;
-	case CTO_EndEmph3PhraseBeforeRule:
-		found = findBrailleIndicatorRule(
-				table->emphRules[emph3Rule][endPhraseBeforeOffset], table, currentDotslen,
-				currentOpcode, currentRule);
-		break;
-	case CTO_BegEmph3Rule:
-		found = findBrailleIndicatorRule(table->emphRules[emph3Rule][begOffset], table,
-				currentDotslen, currentOpcode, currentRule);
-		break;
-	case CTO_EndEmph3Rule:
-		found = findBrailleIndicatorRule(table->emphRules[emph3Rule][endOffset], table,
-				currentDotslen, currentOpcode, currentRule);
+				table->noNumberSign, table, currentDotslen, currentOpcode, currentRule);
 		break;
 	case CTO_BegComp:
 		found = findBrailleIndicatorRule(
@@ -570,9 +549,9 @@ back_passDoTest(const TranslationTableHeader *table, int pos, const InString *in
 static int
 back_passDoAction(const TranslationTableHeader *table, int *pos, int mode,
 		const InString *input, OutString *output, int *posMapping, int *cursorPosition,
-		int *cursorStatus, int *nextUpper, int allUpper, int allUpperPhrase,
-		TranslationTableOpcode currentOpcode, const TranslationTableRule *currentRule,
-		const widechar *passInstructions, int passIC, PassRuleMatch match);
+		int *cursorStatus, TranslationContext *ctx, TranslationTableOpcode currentOpcode,
+		const TranslationTableRule *currentRule, const widechar *passInstructions,
+		int passIC, PassRuleMatch match);
 
 static int
 findBackPassRule(const TranslationTableHeader *table, int pos, int currentPass,
@@ -619,7 +598,7 @@ findBackPassRule(const TranslationTableHeader *table, int pos, int currentPass,
 
 static void
 back_selectRule(const TranslationTableHeader *table, int pos, int mode,
-		const InString *input, OutString *output, int itsANumber, int itsALetter,
+		const InString *input, OutString *output, const TranslationContext ctx,
 		int *currentDotslen, TranslationTableOpcode *currentOpcode,
 		const TranslationTableRule **currentRule, TranslationTableOpcode previousOpcode,
 		int *doingMultind, const TranslationTableRule **multindRule,
@@ -638,11 +617,11 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 	for (tryThis = 0; tryThis < 3; tryThis++) {
 		switch (tryThis) {
 		case 0:
-			if (length < 2 || (itsANumber && (dots->attributes & CTC_LitDigit))) break;
+			if (length < 2 || (ctx.itsANumber && (dots->attributes & CTC_LitDigit)))
+				break;
 			/* Hash function optimized for backward translation */
-			makeHash = (unsigned long int)dots->realchar << 8;
-			makeHash +=
-					(unsigned long int)(getDots(input->chars[pos + 1], table))->realchar;
+			makeHash = (unsigned long int)dots->value << 8;
+			makeHash += (unsigned long int)(getDots(input->chars[pos + 1], table))->value;
 			makeHash %= HASHNUM;
 			ruleOffset = table->backRules[makeHash];
 			break;
@@ -700,34 +679,31 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 					case CTO_Hyphen:
 						return;
 					case CTO_LitDigit:
-						if (itsANumber) return;
+						if (ctx.itsANumber) return;
 						break;
-					case CTO_CapsLetterRule:
-					case CTO_BegCapsRule:
-					case CTO_EndCapsRule:
-					case CTO_BegCapsWordRule:
-					case CTO_EndCapsWordRule:
-					case CTO_BegEmph1Rule:
-					case CTO_EndEmph1Rule:
-					case CTO_BegEmph2Rule:
-					case CTO_EndEmph2Rule:
-					case CTO_BegEmph3Rule:
-					case CTO_EndEmph3Rule:
-					case CTO_NumberRule:
-					case CTO_BegCompRule:
-					case CTO_EndCompRule:
+					case CTO_CapsLetter:
+					case CTO_BegCaps:
+					case CTO_EndCaps:
+					case CTO_BegCapsWord:
+					case CTO_EndCapsWord:
+					case CTO_BegEmph:
+					case CTO_EndEmph:
+					case CTO_NumberSign:
+					case CTO_BegComp:
+					case CTO_EndComp:
 						return;
-					case CTO_LetterRule:
-					case CTO_NoContractRule:
-						// BF: This is just a heuristic test. During forward translation,
-						// the
-						// nocontractsign is inserted either when in numeric mode and the
-						// next
-						// character is not numeric (CTC_Digit | CTC_LitDigit |
-						// CTC_NumericMode | CTC_MidEndNumericMode),
-						// or when a "contraction" rule is matched and the characters are
-						// preceded and followed by space or punctuation (CTC_Space |
-						// CTC_Punctuation).
+					case CTO_NoContractSign:
+						/* This is just a heuristic test. During forward translation, the
+						   nocontractsign is inserted when the following character is a
+						   contraction, so CTC_Letter | CTC_Sign */
+						if ((afterAttributes & (CTC_Letter | CTC_Sign))) return;
+						break;
+					case CTO_LetterSign:
+					case CTO_NoNumberSign:
+						/* This is just a heuristic test. During forward translation, the
+						   nonumsign is inserted when in numeric mode and the next
+						   character is not numeric (CTC_Digit | CTC_LitDigit |
+						   CTC_NumericMode | CTC_MidEndNumericMode) */
 						if (!(beforeAttributes & CTC_Letter) &&
 								(afterAttributes & (CTC_Letter | CTC_Sign)))
 							return;
@@ -743,7 +719,7 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 						return;
 					case CTO_WholeWord:
 						if (mode & partialTrans) break;
-						if (itsALetter || itsANumber) break;
+						if (ctx.itsALetter || ctx.itsANumber) break;
 					case CTO_Contraction:
 						if ((beforeAttributes & (CTC_Space | CTC_Punctuation)) &&
 								((afterAttributes & CTC_Space) ||
@@ -815,7 +791,7 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 							return;
 						break;
 					case CTO_EndNum:
-						if (itsANumber && !(afterAttributes & CTC_LitDigit)) return;
+						if (ctx.itsANumber && !(afterAttributes & CTC_LitDigit)) return;
 						break;
 					case CTO_DecPoint:
 						if (afterAttributes & (CTC_Digit | CTC_LitDigit)) return;
@@ -869,21 +845,54 @@ back_selectRule(const TranslationTableHeader *table, int pos, int mode,
 	}
 }
 
+static widechar
+toLowercase(
+		const TranslationTableHeader *table, const TranslationTableCharacter *character) {
+	if (character->mode & CTC_UpperCase) {
+		const TranslationTableCharacter *c = character;
+		if (c->basechar) c = (TranslationTableCharacter *)&table->ruleArea[c->basechar];
+		while (1) {
+			if ((c->mode & (character->mode & ~CTC_UpperCase)) ==
+					(character->mode & ~CTC_UpperCase))
+				return c->value;
+			if (!c->linked) break;
+			c = (TranslationTableCharacter *)&table->ruleArea[c->linked];
+		}
+	}
+	return character->value;
+}
+
+static widechar
+toUppercase(
+		const TranslationTableHeader *table, const TranslationTableCharacter *character) {
+	const TranslationTableCharacter *c = character;
+	if (c->basechar) c = (TranslationTableCharacter *)&table->ruleArea[c->basechar];
+	while (c->linked) {
+		c = (TranslationTableCharacter *)&table->ruleArea[c->linked];
+		if ((c->mode & (character->mode | CTC_UpperCase)) ==
+				(character->mode | CTC_UpperCase))
+			return c->value;
+	}
+	return character->value;
+}
+
 static int
 putchars(const widechar *chars, int count, const TranslationTableHeader *table,
-		OutString *output, int *nextUpper, int allUpper, int allUpperPhrase) {
+		OutString *output, TranslationContext *ctx) {
 	int k = 0;
 	if (!count || (output->length + count) > output->maxlength) return 0;
-	if (*nextUpper) {
-		output->chars[(output->length)++] = (getChar(chars[k++], table))->uppercase;
-		*nextUpper = 0;
+	if (ctx->nextUpper) {
+		output->chars[(output->length)++] =
+				toUppercase(table, getChar(chars[k++], table));
+		ctx->nextUpper = 0;
 	}
-	if (!allUpper && !allUpperPhrase) {
+	if (!ctx->allUpper && !ctx->allUpperPhrase) {
 		memcpy(&output->chars[output->length], &chars[k], CHARSIZE * (count - k));
 		output->length += count - k;
 	} else
 		for (; k < count; k++)
-			output->chars[(output->length)++] = (getChar(chars[k], table))->uppercase;
+			output->chars[(output->length)++] =
+					toUppercase(table, getChar(chars[k], table));
 	return 1;
 }
 
@@ -891,7 +900,7 @@ static int
 back_updatePositions(const widechar *outChars, int inLength, int outLength,
 		const TranslationTableHeader *table, int pos, const InString *input,
 		OutString *output, int *posMapping, int *cursorPosition, int *cursorStatus,
-		int *nextUpper, int allUpper, int allUpperPhrase) {
+		TranslationContext *ctx) {
 	int k;
 	if ((output->length + outLength) > output->maxlength ||
 			(pos + inLength) > input->length)
@@ -901,8 +910,7 @@ back_updatePositions(const widechar *outChars, int inLength, int outLength,
 		*cursorStatus = 1;
 	}
 	for (k = 0; k < inLength; k++) posMapping[pos + k] = output->length;
-	return putchars(
-			outChars, outLength, table, output, nextUpper, allUpper, allUpperPhrase);
+	return putchars(outChars, outLength, table, output, ctx);
 }
 
 static int
@@ -925,15 +933,14 @@ undefinedDots(widechar dots, int mode, OutString *output, int pos, int *posMappi
 static int
 putCharacter(widechar dots, const TranslationTableHeader *table, int pos, int mode,
 		const InString *input, OutString *output, int *posMapping, int *cursorPosition,
-		int *cursorStatus, int *nextUpper, int allUpper, int allUpperPhrase) {
+		int *cursorStatus, TranslationContext *ctx) {
 	/* Output character(s) corresponding to a Unicode braille Character */
 	TranslationTableOffset offset = (getDots(dots, table))->definitionRule;
 	if (offset) {
 		const TranslationTableRule *rule =
 				(TranslationTableRule *)&table->ruleArea[offset];
 		return back_updatePositions(&rule->charsdots[0], rule->dotslen, rule->charslen,
-				table, pos, input, output, posMapping, cursorPosition, cursorStatus,
-				nextUpper, allUpper, allUpperPhrase);
+				table, pos, input, output, posMapping, cursorPosition, cursorStatus, ctx);
 	}
 	return undefinedDots(dots, mode, output, pos, posMapping);
 }
@@ -941,12 +948,11 @@ putCharacter(widechar dots, const TranslationTableHeader *table, int pos, int mo
 static int
 putCharacters(const widechar *characters, int count, const TranslationTableHeader *table,
 		int pos, int mode, const InString *input, OutString *output, int *posMapping,
-		int *cursorPosition, int *cursorStatus, int *nextUpper, int allUpper,
-		int allUpperPhrase) {
+		int *cursorPosition, int *cursorStatus, TranslationContext *ctx) {
 	int k;
 	for (k = 0; k < count; k++)
 		if (!putCharacter(characters[k], table, pos, mode, input, output, posMapping,
-					cursorPosition, cursorStatus, nextUpper, allUpper, allUpperPhrase))
+					cursorPosition, cursorStatus, ctx))
 			return 0;
 	return 1;
 }
@@ -954,10 +960,10 @@ putCharacters(const widechar *characters, int count, const TranslationTableHeade
 static int
 insertSpace(const TranslationTableHeader *table, int pos, const InString *input,
 		OutString *output, char *spacebuf, int *posMapping, int *cursorPosition,
-		int *cursorStatus, int *nextUpper, int allUpper, int allUpperPhrase) {
+		int *cursorStatus, TranslationContext *ctx) {
 	widechar c = ' ';
 	if (!back_updatePositions(&c, 1, 1, table, pos, input, output, posMapping,
-				cursorPosition, cursorStatus, nextUpper, allUpper, allUpperPhrase))
+				cursorPosition, cursorStatus, ctx))
 		return 0;
 	if (spacebuf) spacebuf[output->length - 1] = '1';
 	return 1;
@@ -969,8 +975,8 @@ compareChars(const widechar *address1, const widechar *address2, int count,
 	int k;
 	if (!count) return 0;
 	for (k = 0; k < count; k++)
-		if ((getChar(address1[k], table))->lowercase !=
-				(getChar(address2[k], table))->lowercase)
+		if (toLowercase(table, getChar(address1[k], table)) !=
+				toLowercase(table, getChar(address2[k], table)))
 			return 0;
 	return 1;
 }
@@ -982,9 +988,11 @@ makeCorrections(const TranslationTableHeader *table, int mode, int currentPass,
 		int *appliedRulesCount, int maxAppliedRules) {
 	int pos;
 	int posIncremented = 1;
-	int nextUpper = 0;
-	int allUpper = 0;
-	int allUpperPhrase = 0;
+	TranslationContext ctx = { .nextUpper = 0,
+		.allUpper = 0,
+		.allUpperPhrase = 0,
+		.itsANumber = 0,
+		.itsALetter = 0 };
 	if (!table->corrections) return 1;
 	pos = 0;
 	output->length = 0;
@@ -1009,9 +1017,9 @@ makeCorrections(const TranslationTableHeader *table, int mode, int currentPass,
 				switch (tryThis) {
 				case 0:
 					if (!(length >= 2)) break;
-					makeHash = (unsigned long int)character->lowercase << 8;
+					makeHash = (unsigned long int)toLowercase(table, character) << 8;
 					character2 = getChar(input->chars[pos + 1], table);
-					makeHash += (unsigned long int)character2->lowercase;
+					makeHash += (unsigned long int)toLowercase(table, character2);
 					makeHash %= HASHNUM;
 					ruleOffset = table->forRules[makeHash];
 					break;
@@ -1056,9 +1064,8 @@ makeCorrections(const TranslationTableHeader *table, int mode, int currentPass,
 			if (appliedRules != NULL && *appliedRulesCount < maxAppliedRules)
 				appliedRules[(*appliedRulesCount)++] = currentRule;
 			if (!back_passDoAction(table, &pos, mode, input, output, posMapping,
-						cursorPosition, cursorStatus, &nextUpper, allUpper,
-						allUpperPhrase, currentOpcode, currentRule, passInstructions,
-						passIC, patternMatch))
+						cursorPosition, cursorStatus, &ctx, currentOpcode, currentRule,
+						passInstructions, passIC, patternMatch))
 				goto failure;
 			break;
 		default:
@@ -1078,11 +1085,11 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 		const TranslationTableRule **appliedRules, int *appliedRulesCount,
 		int maxAppliedRules) {
 	int pos;
-	int nextUpper;
-	int allUpper;
-	int allUpperPhrase;
-	int itsANumber;
-	int itsALetter;
+	TranslationContext ctx = { .nextUpper = 0,
+		.allUpper = 0,
+		.allUpperPhrase = 0,
+		.itsANumber = 0,
+		.itsALetter = 0 };
 	/* Back translation */
 	int srcword = 0;
 	int destword = 0; /* last word translated */
@@ -1091,7 +1098,6 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 	const TranslationTableRule *multindRule;
 	_lou_resetPassVariables();
 	translation_direction = 0;
-	nextUpper = allUpper = allUpperPhrase = itsANumber = itsALetter = 0;
 	previousOpcode = CTO_None;
 	pos = output->length = 0;
 	while (pos < input->length) {
@@ -1104,22 +1110,21 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 		int passIC; /* Instruction counter */
 		PassRuleMatch patternMatch;
 		back_setBefore(table, output, &beforeAttributes);
-		if ((allUpper == 1) && (beforeAttributes & CTC_UpperCase))
+		if ((ctx.allUpper == 1) && (beforeAttributes & CTC_UpperCase))
 			// Capsword in progress
-			allUpper = 2;
-		else if ((allUpper == 2) && !(beforeAttributes & CTC_UpperCase) &&
+			ctx.allUpper = 2;
+		else if ((ctx.allUpper == 2) && !(beforeAttributes & CTC_UpperCase) &&
 				!(beforeAttributes & CTC_CapsMode))
 			// terminate capsword
-			allUpper = 0;
-		if ((itsANumber == 2) && output->length > 0 &&
+			ctx.allUpper = 0;
+		if ((ctx.itsANumber == 2) && output->length > 0 &&
 				!(beforeAttributes & CTC_LitDigit) &&
 				!(beforeAttributes & CTC_NumericMode) &&
 				!(beforeAttributes & CTC_MidEndNumericMode))
-			itsANumber = 0;
-		back_selectRule(table, pos, mode, input, output, itsANumber, itsALetter,
-				&currentDotslen, &currentOpcode, &currentRule, previousOpcode,
-				&doingMultind, &multindRule, beforeAttributes, &passInstructions, &passIC,
-				&patternMatch);
+			ctx.itsANumber = 0;
+		back_selectRule(table, pos, mode, input, output, ctx, &currentDotslen,
+				&currentOpcode, &currentRule, previousOpcode, &doingMultind, &multindRule,
+				beforeAttributes, &passInstructions, &passIC, &patternMatch);
 		if (appliedRules != NULL && *appliedRulesCount < maxAppliedRules)
 			appliedRules[(*appliedRulesCount)++] = currentRule;
 		/* processing before replacement */
@@ -1127,66 +1132,62 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 		case CTO_LargeSign:
 			if (previousOpcode == CTO_LargeSign)
 				if (!insertSpace(table, pos, input, output, spacebuf, posMapping,
-							cursorPosition, cursorStatus, &nextUpper, allUpper,
-							allUpperPhrase))
+							cursorPosition, cursorStatus, &ctx))
 					goto failure;
 			break;
-		case CTO_CapsLetterRule:
-			nextUpper = 1;
-			allUpper = 0;
-			itsANumber = 0;
+		case CTO_CapsLetter:
+			ctx.nextUpper = 1;
+			ctx.allUpper = 0;
+			ctx.itsANumber = 0;
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
-		case CTO_BegCapsWordRule:
-			allUpper = 1;
-			itsANumber = 0;
+		case CTO_BegCapsWord:
+			ctx.allUpper = 1;
+			ctx.itsANumber = 0;
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
-		case CTO_BegCapsRule:
-			allUpperPhrase = 1;
-			itsANumber = 0;
+		case CTO_BegCaps:
+			ctx.allUpperPhrase = 1;
+			ctx.itsANumber = 0;
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
-		case CTO_EndCapsWordRule:
-			allUpper = 0;
-			itsANumber = 0;
+		case CTO_EndCapsWord:
+			ctx.allUpper = 0;
+			ctx.itsANumber = 0;
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
-		case CTO_EndCapsRule:
-			allUpperPhrase = 0;
-			itsANumber = 0;
+		case CTO_EndCaps:
+			ctx.allUpperPhrase = 0;
+			ctx.itsANumber = 0;
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
-		case CTO_LetterRule:
-		case CTO_NoContractRule:
-			itsALetter = 1;
-			itsANumber = 0;
+		case CTO_LetterSign:
+		case CTO_NoNumberSign:
+		case CTO_NoContractSign:
+			ctx.itsALetter = 1;
+			ctx.itsANumber = 0;
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
-		case CTO_NumberRule:
-			itsANumber = 1;  // Starting number
-			allUpper = 0;
+		case CTO_NumberSign:
+			ctx.itsANumber = 1;	 // Starting number
+			ctx.allUpper = 0;
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
 		case CTO_LitDigit:
-			itsANumber = 2;  // In the middle of a number
+			ctx.itsANumber = 2;	 // In the middle of a number
 			break;
-		case CTO_BegCompRule:
-			itsANumber = 0;
-		case CTO_BegEmph1Rule:
-		case CTO_BegEmph2Rule:
-		case CTO_BegEmph3Rule:
-		case CTO_EndEmph1Rule:
-		case CTO_EndEmph2Rule:
-		case CTO_EndEmph3Rule:
-		case CTO_EndCompRule:
+		case CTO_BegComp:
+			ctx.itsANumber = 0;
+		case CTO_BegEmph:
+		case CTO_EndEmph:
+		case CTO_EndComp:
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			continue;
 			break;
@@ -1199,16 +1200,15 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 		switch (currentOpcode) {
 		case CTO_Context:
 			if (!back_passDoAction(table, &pos, mode, input, output, posMapping,
-						cursorPosition, cursorStatus, &nextUpper, allUpper,
-						allUpperPhrase, currentOpcode, currentRule, passInstructions,
-						passIC, patternMatch))
+						cursorPosition, cursorStatus, &ctx, currentOpcode, currentRule,
+						passInstructions, passIC, patternMatch))
 				return 0;
 			break;
 		case CTO_Replace:
 			while (currentDotslen-- > 0) posMapping[pos++] = output->length;
 			if (!putCharacters(&currentRule->charsdots[0], currentRule->charslen, table,
 						pos, mode, input, output, posMapping, cursorPosition,
-						cursorStatus, &nextUpper, allUpper, allUpperPhrase))
+						cursorStatus, &ctx))
 				goto failure;
 			break;
 		case CTO_None:
@@ -1217,13 +1217,13 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 			pos++;
 			break;
 		case CTO_BegNum:
-			itsANumber = 1;
+			ctx.itsANumber = 1;
 			goto insertChars;
 		case CTO_EndNum:
-			itsANumber = 0;
+			ctx.itsANumber = 0;
 			goto insertChars;
 		case CTO_Space:
-			itsALetter = itsANumber = allUpper = nextUpper = 0;
+			ctx.itsALetter = ctx.itsANumber = ctx.allUpper = ctx.nextUpper = 0;
 			goto insertChars;
 		default:
 		insertChars:
@@ -1231,15 +1231,14 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 				if (!back_updatePositions(&currentRule->charsdots[0],
 							currentRule->dotslen, currentRule->charslen, table, pos,
 							input, output, posMapping, cursorPosition, cursorStatus,
-							&nextUpper, allUpper, allUpperPhrase))
+							&ctx))
 					goto failure;
 				pos += currentDotslen;
 			} else {
 				int srclim = pos + currentDotslen;
 				while (1) {
 					if (!putCharacter(input->chars[pos], table, pos, mode, input, output,
-								posMapping, cursorPosition, cursorStatus, &nextUpper,
-								allUpper, allUpperPhrase))
+								posMapping, cursorPosition, cursorStatus, &ctx))
 						goto failure;
 					if (++pos == srclim) break;
 				}
@@ -1251,8 +1250,7 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 		case CTO_JoinNum:
 		case CTO_JoinableWord:
 			if (!insertSpace(table, pos, input, output, spacebuf, posMapping,
-						cursorPosition, cursorStatus, &nextUpper, allUpper,
-						allUpperPhrase))
+						cursorPosition, cursorStatus, &ctx))
 				goto failure;
 			break;
 		default:
@@ -1260,9 +1258,8 @@ backTranslateString(const TranslationTableHeader *table, int mode, int currentPa
 					&passInstructions, &passIC, &patternMatch);
 			if (currentOpcode == CTO_Context) {
 				back_passDoAction(table, &pos, mode, input, output, posMapping,
-						cursorPosition, cursorStatus, &nextUpper, allUpper,
-						allUpperPhrase, currentOpcode, currentRule, passInstructions,
-						passIC, patternMatch);
+						cursorPosition, cursorStatus, &ctx, currentOpcode, currentRule,
+						passInstructions, passIC, patternMatch);
 			}
 			break;
 		}
@@ -1327,11 +1324,10 @@ back_swapTest(const TranslationTableHeader *table, const InString *input, int *p
 		for (curTest = 0; curTest < swapRule->charslen; curTest++) {
 			if (input->chars[curSrc] != swapRule->charsdots[curTest]) break;
 		}
-		if (curTest < swapRule->charslen)
-			if (curTest < swapRule->charslen) {
-				*pos = curSrc;
-				return 1;
-			}
+		if (curTest < swapRule->charslen) {
+			*pos = curSrc;
+			return 1;
+		}
 		curSrc++;
 		curLen++;
 	}
@@ -1391,7 +1387,7 @@ back_passDoTest(const TranslationTableHeader *table, int pos, const InString *in
 		const widechar **passInstructions, int *passIC, PassRuleMatch *match) {
 	int k;
 	int m;
-	int not = 0;
+	int notOperator = 0;
 	TranslationTableCharacterAttributes attributes;
 	*passInstructions = &currentRule->charsdots[currentRule->charslen];
 	*passIC = 0;
@@ -1422,7 +1418,7 @@ back_passDoTest(const TranslationTableHeader *table, int pos, const InString *in
 			*passIC += 2;
 			break;
 		case pass_not:
-			not = !not;
+			notOperator = !notOperator;
 			(*passIC)++;
 			continue;
 		case pass_string:
@@ -1493,22 +1489,21 @@ back_passDoTest(const TranslationTableHeader *table, int pos, const InString *in
 			if (_lou_handlePassVariableTest(*passInstructions, passIC, &itsTrue)) break;
 			return 0;
 		}
-		if ((!not&&!itsTrue) || (not&&itsTrue)) return 0;
-		not = 0;
+		if ((!notOperator && !itsTrue) || (notOperator && itsTrue)) return 0;
+		notOperator = 0;
 	}
-	return 1;
+	return 0;
 }
 
 static int
 copyCharacters(int from, int to, const TranslationTableHeader *table, int mode,
 		const InString *input, OutString *output, int *posMapping, int *cursorPosition,
-		int *cursorStatus, int *nextUpper, int allUpper, int allUpperPhrase,
+		int *cursorStatus, TranslationContext *ctx,
 		TranslationTableOpcode currentOpcode) {
 	if (currentOpcode == CTO_Context) {
 		while (from < to) {
 			if (!putCharacter(input->chars[from], table, from, mode, input, output,
-						posMapping, cursorPosition, cursorStatus, nextUpper, allUpper,
-						allUpperPhrase))
+						posMapping, cursorPosition, cursorStatus, ctx))
 				return 0;
 			from++;
 		}
@@ -1530,17 +1525,16 @@ copyCharacters(int from, int to, const TranslationTableHeader *table, int mode,
 static int
 back_passDoAction(const TranslationTableHeader *table, int *pos, int mode,
 		const InString *input, OutString *output, int *posMapping, int *cursorPosition,
-		int *cursorStatus, int *nextUpper, int allUpper, int allUpperPhrase,
-		TranslationTableOpcode currentOpcode, const TranslationTableRule *currentRule,
-		const widechar *passInstructions, int passIC, PassRuleMatch match) {
+		int *cursorStatus, TranslationContext *ctx, TranslationTableOpcode currentOpcode,
+		const TranslationTableRule *currentRule, const widechar *passInstructions,
+		int passIC, PassRuleMatch match) {
 	int k;
 	int destStartMatch = output->length;
 	int destStartReplace;
 	int newPos = match.endReplace;
 
 	if (!copyCharacters(match.startMatch, match.startReplace, table, mode, input, output,
-				posMapping, cursorPosition, cursorStatus, nextUpper, allUpper,
-				allUpperPhrase, currentOpcode))
+				posMapping, cursorPosition, cursorStatus, ctx, currentOpcode))
 		return 0;
 	destStartReplace = output->length;
 
@@ -1576,8 +1570,8 @@ back_passDoAction(const TranslationTableHeader *table, int *pos, int mode,
 		}
 
 			if (!copyCharacters(match.startReplace, match.endReplace, table, mode, input,
-						output, posMapping, cursorPosition, cursorStatus, nextUpper,
-						allUpper, allUpperPhrase, currentOpcode))
+						output, posMapping, cursorPosition, cursorStatus, ctx,
+						currentOpcode))
 				return 0;
 			newPos = match.endMatch;
 			passIC++;
@@ -1608,9 +1602,11 @@ translatePass(const TranslationTableHeader *table, int mode, int currentPass,
 		int *appliedRulesCount, int maxAppliedRules) {
 	int pos;
 	int posIncremented = 1;
-	int nextUpper = 0;
-	int allUpper = 0;
-	int allUpperPhrase = 0;
+	TranslationContext ctx = { .nextUpper = 0,
+		.allUpper = 0,
+		.allUpperPhrase = 0,
+		.itsANumber = 0,
+		.itsALetter = 0 };
 	pos = output->length = 0;
 	_lou_resetPassVariables();
 	while (pos < input->length) { /* the main multipass translation loop */
@@ -1632,9 +1628,8 @@ translatePass(const TranslationTableHeader *table, int mode, int currentPass,
 			if (appliedRules != NULL && *appliedRulesCount < maxAppliedRules)
 				appliedRules[(*appliedRulesCount)++] = currentRule;
 			if (!back_passDoAction(table, &pos, mode, input, output, posMapping,
-						cursorPosition, cursorStatus, &nextUpper, allUpper,
-						allUpperPhrase, currentOpcode, currentRule, passInstructions,
-						passIC, patternMatch))
+						cursorPosition, cursorStatus, &ctx, currentOpcode, currentRule,
+						passInstructions, passIC, patternMatch))
 				goto failure;
 			break;
 		case CTO_Always:

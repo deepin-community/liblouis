@@ -12,7 +12,7 @@
 
 display: unicode-without-blank.dis
 table:
-  locale: de
+  language: de
   grade: 0
   type: literary
   dots: 6
@@ -117,7 +117,7 @@ tests:
   - ["\u00a4", " "]
   - ["¥", "⠈⠽"]
   - ["¦", "⠐⠤"]
-  - ["§", "⠈⠬"]
+  - ["§", "⠬"]
   - ["\u00a8", " "]
   - ["©", "⠶⠘⠉⠶"]
   - ["ª", "⠁"]
@@ -514,9 +514,29 @@ tests:
 # Misc forward tests
   - [" -abc", " ⠠⠤⠁⠃⠉"]
 
+# midnum and endnum tests
+  - ["1(2", "⠼⠁⠠⠶⠼⠃"]
+  - ["1)2", "⠼⠁⠠⠶⠼⠃"]
+  - ["1(", "⠼⠁⠠⠶"]
+  - ["1)", "⠼⠁⠠⠶"]
+  - ["1[2", "⠼⠁⠠⠠⠶⠼⠃"]
+  - ["1]2", "⠼⠁⠠⠠⠶⠼⠃"]
+  - ["1[", "⠼⠁⠠⠠⠶"]
+  - ["1]", "⠼⠁⠠⠠⠶"]
+  - ["1»", "⠼⠁⠠⠴"]
+  - ["1»", "⠼⠁⠠⠴"]
+  - ["1+2", "⠼⠁ ⠈⠖⠼⠃"]
+  - ["1−2", "⠼⠁ ⠈⠤⠼⠃"]
+  - ["1 − 2", "⠼⠁ ⠈⠤⠼⠃"]
+  - ["1±2", "⠼⠁ ⠈⠖⠤⠼⠃"]
+  - ["1 ± 2", "⠼⠁ ⠈⠖⠤⠼⠃"]
+  - ["1=2", "⠼⠁ ⠈⠶⠼⠃"]
+  - ["1≠2", "⠼⠁ ⠈⠔⠶⠼⠃"]
+  - ["1≡2", "⠼⠁ ⠈⠶⠶⠼⠃"]
+
 display: de-eurobrl6.dis
 table:
-  locale: de
+  language: de
   grade: 0
   type: literary
   dots: 6
@@ -529,6 +549,79 @@ tests:
 # The following tests are related to issue #998: "Issues with emphasis in German when quotation mark
 # or full-stop precedes/follows" (https://github.com/liblouis/liblouis/issues/998)
 
+  # Quotation marks / brackets included in emphasis or not
+  # ------------------------------------------------------
+
+  # One word
+
+  # When a single word is emphasized including the brackets at the
+  # beginning and end, the word indicator is used.
+  - -                     "(Test)"
+    - "_=test="
+    - typeform: { italic: "++++++" }
+      xfail: got "=_test=" (word indicator after "(")
+  # When the brackets are not emphasized, the word indicator comes
+  # after the opening bracket (but there is no closing indicator).
+  - -                     "(Test)"
+    - "=_test="
+    - typeform: { italic: " ++++ " }
+  # When only the opening bracket is emphasized, the word indicator is
+  # used (and no closing indicator).
+  - -                     "(Test)"
+    - "_=test="
+    - typeform: { italic: "+++++ " }
+      xfail: got "=_test=" (word indicator after "(")
+  # When only the closing bracket is emphasized, the word indicator is
+  # used after the quotation mark.
+  - -                     "(Test)"
+    - "=_test="
+    - typeform: { italic: " +++++" }
+
+  # Two words
+
+  # When two words are emphasized including the brackets at the
+  # beginning and end, phrase indicators are used.
+  - -                     "(Test Test)"
+    - "__=test test='."
+    - typeform: { italic: "+++++++++++" }
+      xfail: got "=__test test='." (start indicator after "(")
+  # When the brackets are not emphasized, the opening indicator comes
+  # after the opening bracket and the closing indicator comes before
+  # the closing bracket.
+  - -                     "(Test Test)"
+    - "=__test test'.="
+    - typeform: { italic: " +++++++++ " }
+      xfail: got "=__test test='." (end indicator after ")")
+  # When only the opening bracket is emphasized, the opening indicator
+  # comes before the opening bracket and the closing indicator comes
+  # before the closing bracket.
+  - -                     "(Test Test)"
+    - "__=test test'.="
+    - typeform: { italic: "++++++++++ " }
+      xfail: got "=__test test='." (start indicator after "(" and end indicator after ")")
+  # When only the closing bracket is emphasized, the opening indicator
+  # comes after the opening bracket and the closing indicator comes
+  # after the closing bracket.
+  - -                     "(Test Test)"
+    - "=__test test='."
+    - typeform: { italic: " ++++++++++" }
+
+  # Three Words
+
+  # When three words are emphasized including the brackets at the
+  # beginning and end, phrase indicators are used.
+  - -                     "(Test Test Test)"
+    - "__=test test test='."
+    - typeform: { italic: "++++++++++++++++" }
+      xfail: got "=__test test test='." (start indicator after "(")
+  # When the brackets are not emphasized, the opening indicator comes
+  # after the opening bracket and the closing indicator comes before
+  # the closing bracket.
+  - -                     "(Test Test Test)"
+    - "=__test test test'.="
+    - typeform: { italic: " ++++++++++++++ " }
+      xfail: got "=__test test test='." (start indicator after "(" and end indicator after ")")
+
   # Emphasised letters within words
   # -------------------------------
 
@@ -539,39 +632,32 @@ tests:
   - -                     "Test"
     - "te'_s'.t"
     - typeform: { italic: "  + " }
-      xfail: got "test" (no emphasis marks)
   - -                     "Test"
     - "t'_es'.t"
     - typeform: { italic: " ++ " }
-      xfail: got "test" (no emphasis marks)
   # When the first letters of a word are emphasized, a word indicator
   # comes before the letters and a closing indicator after the
   # letters. Only the closing indicator needs a letsign.
   - -                     "Test"
     - "_t'.est"
     - typeform: { italic: "+   " }
-      xfail: got "test" (no emphasis marks)
   - -                     "Test"
     - "_te'.st"
     - typeform: { italic: "++  " }
-      xfail: got "test" (no emphasis marks)
   # When the last letters of a word are emphasized, a word indicator
   # comes before the letters, but there's no closing indicator.
   - -                     "Test"
     - "tes'_t"
     - typeform: { italic: "   +" }
-      xfail: got "tes_t" (missing letsign)
   - -                     "Test"
     - "te'_st"
     - typeform: { italic: "  ++" }
-      xfail: got "te_st" (missing letsign)
   # When the last letters of a word are emphasized but the full stop
   # that follows is not, a word indicator comes before the letters,
   # and there is no closing indicator.
   - -                     "Test."
     - "te'_st."
     - typeform: { italic: "  ++ " }
-      xfail: got "test." (no emphasis marks)
 
 # Quotation marks
 
@@ -784,3 +870,31 @@ tests:
     - "test..."
   - - "Test ..."
     - "test ..."
+
+# Downgrade indicators: when a word or passage is translated with grade 0 within a grade 2 context, downgrade
+# indicators must be added before the word / before and after the passage. Liblouis is instructed to do this
+# by setting the "downgrade" typeform.
+  - -               word
+    - "'.word"
+    - typeform:
+        downgrade: "++++"
+  - -               two words
+    - "-.two words'."
+    - typeform:
+        downgrade: "+++++++++"
+
+# 2.13 Satzzeichen in Wörtern (see page 85 of "Das System der deutschen Brailleschrift")
+  - - "Hundert(e)"
+    - "hundert'=e="
+  - - "Hundert[e]"
+    - "hundert''=e'="
+  - - "Student(inn)en"
+    - "student'=inn'=en"
+  - - "Student[inn]en"
+    - "student''=inn''=en"
+  - - "Haus\"rats\"versicherung"
+    - "haus'(rats')versicherung"
+    - xfail: not implemented
+  - - "Haus'rats'versicherung"
+    - "haus''(rats'')versicherung"
+    - xfail: not implemented
